@@ -1,0 +1,7 @@
+# Wall-clock for 'stress 200 N' (fixed code), to show the fix does not serialise the work
+# Machine: 8 logical CPUs. Speed-up flattens past 8 threads, as expected.
+threads=1  13202 ms
+threads=2  7795 ms
+threads=4  5665 ms
+threads=8  4737 ms
+threads=16  5167 ms
