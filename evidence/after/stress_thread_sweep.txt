@@ -1,0 +1,18 @@
+### stress 100 1
+--- 100 runs on 1 threads: 0 wrong, 0 with a crashed worker, 100 correct
+--- log readers opened: 15000, closed: 15000
+### stress 100 2
+--- 100 runs on 2 threads: 0 wrong, 0 with a crashed worker, 100 correct
+--- log readers opened: 15000, closed: 15000
+### stress 100 4
+--- 100 runs on 4 threads: 0 wrong, 0 with a crashed worker, 100 correct
+--- log readers opened: 15000, closed: 15000
+### stress 100 8
+--- 100 runs on 8 threads: 0 wrong, 0 with a crashed worker, 100 correct
+--- log readers opened: 15000, closed: 15000
+### stress 100 16
+--- 100 runs on 16 threads: 0 wrong, 0 with a crashed worker, 100 correct
+--- log readers opened: 15000, closed: 15000
+### stress 100 32
+--- 100 runs on 32 threads: 0 wrong, 0 with a crashed worker, 100 correct
+--- log readers opened: 15000, closed: 15000
