@@ -4,6 +4,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
 
 // Odo Rides: daily driver settlement.
 // Reads the day's trip logs, split across many files, and totals what each driver
@@ -16,10 +17,17 @@ public class BatchTally {
     static final int RECORDS_PER_FILE = 60;
     static final Path DATA = Paths.get("data");
 
-    // Shared tallies. These are final, so they are safe to share... right?
-    final Map<String, Long> totals = new HashMap<>();   // pesewas earned per driver
-    long poolFares = 0;                                   // pool fares collected, for the pool report
-    final List<String> warnings = new ArrayList<>();     // one settlement note per pool trip
+    // Shared tallies. 'final' only freezes the reference, not the object behind it, so
+    // each tally needs a thread-safe type of its own.
+    // ConcurrentHashMap.merge is an atomic read-modify-write per key: two workers paying
+    // the same driver can no longer overwrite each other's share.
+    final Map<String, Long> totals = new ConcurrentHashMap<>();   // pesewas earned per driver
+    // LongAdder: a contended counter that only needs its sum at the end. Each thread adds
+    // to its own cell, so there are no lost updates and no CAS retry storm under load.
+    final LongAdder poolFares = new LongAdder();                 // pool fares collected, for the pool report
+    // A concurrent set: add() is an atomic "add if absent", O(1), and safe while other
+    // threads add. It replaces an ArrayList that was scanned and appended without a lock.
+    final Set<String> warnings = ConcurrentHashMap.newKeySet();  // one settlement note per pool trip
 
     // Counts every log reader opened and closed. The stress mode reports them.
     static final AtomicInteger READERS_OPENED = new AtomicInteger();
@@ -48,10 +56,10 @@ public class BatchTally {
                 String type = p[2];
                 long value = Long.parseLong(p[3]);
                 if (type.equals("STANDARD")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value * 80 / 100);
+                    totals.merge(key, value * 80 / 100, Long::sum);
                 } else if (type.equals("POOL")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value * 70 / 100);
-                    poolFares = poolFares + value;
+                    totals.merge(key, value * 70 / 100, Long::sum);
+                    poolFares.add(value);
                     addWarning("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
                 }
             }
@@ -61,15 +69,11 @@ public class BatchTally {
     }
 
     void addWarning(String msg) {
-        boolean seen = false;
-        for (String w : warnings) {
-            if (w.equals(msg)) { seen = true; break; }
-        }
-        if (!seen) warnings.add(msg);
+        warnings.add(msg); // de-duplicates atomically; no check-then-act window
     }
 
     long tally(int threads) throws Exception {
-        totals.clear(); poolFares = 0; warnings.clear();
+        totals.clear(); poolFares.reset(); warnings.clear();
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         for (Path f : listData()) pool.execute(() -> processFile(f));
         pool.shutdown();
@@ -83,7 +87,7 @@ public class BatchTally {
         long grand = tally(8);
         System.out.println("Earnings per driver (pesewas):");
         new TreeMap<>(totals).forEach((k, v) -> System.out.println("  " + k + ": " + v));
-        System.out.println("Pool fares collected: " + poolFares + " (" + warnings.size() + " pool trips)");
+        System.out.println("Pool fares collected: " + poolFares.sum() + " (" + warnings.size() + " pool trips)");
         System.out.println("Total paid to drivers: " + grand);
     }
 
@@ -156,12 +160,12 @@ public class BatchTally {
             BatchTally job = new BatchTally();
             long grand = job.tally(threads);
             boolean crashed = crashedWorkers.get() > before;
-            boolean bad = grand != expGrand || job.poolFares != expScalar || job.warnings.size() != expWarnings;
+            boolean bad = grand != expGrand || job.poolFares.sum() != expScalar || job.warnings.size() != expWarnings;
             if (crashed) crashedRuns++;
             if (bad) wrong++;
             if ((crashed || bad) && shown++ < 10) {
                 System.out.println("run " + i + ": grand " + grand + " (expected " + expGrand + "), pool fares "
-                        + job.poolFares + " (expected " + expScalar + "), pool settlement notes " + job.warnings.size()
+                        + job.poolFares.sum() + " (expected " + expScalar + "), pool settlement notes " + job.warnings.size()
                         + " (expected " + expWarnings + ")" + (crashed ? ", a worker thread crashed" : ""));
             }
         }
