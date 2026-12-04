@@ -39,32 +39,52 @@ public class BatchTally {
             case "generate" -> generate();
             case "stress" -> stress(args.length > 1 ? Integer.parseInt(args[1]) : 200,
                                     args.length > 2 ? Integer.parseInt(args[2]) : 16);
-            default -> new BatchTally().runOnce();
+            default -> {
+                try {
+                    new BatchTally().runOnce();
+                } catch (SettlementException | IOException e) {
+                    // Print nothing that looks like a result, and exit non-zero so a scheduler
+                    // or the finance team sees a failed run, not a short payout.
+                    System.err.println("SETTLEMENT FAILED, do not pay out: " + e.getMessage());
+                    System.exit(1);
+                }
+            }
         }
     }
 
     // Read one log file and add its records to the shared tallies.
-    void processFile(Path f) {
+    // Any problem (unreadable file, malformed line, unknown trip type) is thrown, never
+    // printed and skipped: a settlement that silently leaves trips out pays drivers wrong.
+    void processFile(Path f) throws IOException {
         // try-with-resources: the reader (and its OS file handle) is closed on every
         // path out of this block, including when a line fails to parse.
         try (BufferedReader r = openLog(f)) {
             String line;
+            int lineNo = 0;
             while ((line = r.readLine()) != null) {
+                lineNo++;
+                if (line.isBlank()) continue;
                 String[] p = line.split(",");
+                if (p.length != 4) throw new SettlementException(f + ":" + lineNo + ": expected 4 fields, got " + p.length + ": " + line);
                 String key = p[0];
                 String id = p[1];
                 String type = p[2];
-                long value = Long.parseLong(p[3]);
+                long value;
+                try {
+                    value = Long.parseLong(p[3]);
+                } catch (NumberFormatException e) {
+                    throw new SettlementException(f + ":" + lineNo + ": fare is not a whole number of pesewas: " + p[3]);
+                }
                 if (type.equals("STANDARD")) {
                     totals.merge(key, value * 80 / 100, Long::sum);
                 } else if (type.equals("POOL")) {
                     totals.merge(key, value * 70 / 100, Long::sum);
                     poolFares.add(value);
                     addWarning("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
+                } else {
+                    throw new SettlementException(f + ":" + lineNo + ": unknown trip type '" + type + "'");
                 }
             }
-        } catch (IOException e) {
-            System.out.println("could not read " + f + ": " + e.getMessage());
         }
     }
 
@@ -72,12 +92,34 @@ public class BatchTally {
         warnings.add(msg); // de-duplicates atomically; no check-then-act window
     }
 
-    long tally(int threads) throws Exception {
+    // Runs every file on a fixed pool and waits for *each* task's outcome.
+    // - submit() + Future.get() re-throws a worker's failure here instead of losing it in
+    //   an uncaught-exception handler while the pool quietly replaces the thread.
+    // - Future.get() on every task is also the happens-before edge that makes all the
+    //   workers' writes visible before the totals are summed.
+    // - No arbitrary timeout: a busy day takes longer, it is never summed half-finished.
+    // - try-with-resources on the ExecutorService (Java 19+) always shuts the pool down.
+    long tally(int threads) throws IOException, InterruptedException {
         totals.clear(); poolFares.reset(); warnings.clear();
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
-        for (Path f : listData()) pool.execute(() -> processFile(f));
-        pool.shutdown();
-        pool.awaitTermination(1, TimeUnit.MINUTES);
+        List<Path> files = listData();
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            List<Future<Void>> results = new ArrayList<>(files.size());
+            for (Path f : files) results.add(pool.submit(() -> { processFile(f); return null; }));
+            for (Future<Void> result : results) {
+                try {
+                    result.get();
+                } catch (ExecutionException e) {
+                    pool.shutdownNow(); // stop the rest: this settlement is already invalid
+                    Throwable cause = e.getCause();
+                    String why = cause instanceof SettlementException ? cause.getMessage() : cause.toString();
+                    throw new SettlementException("settlement aborted: " + why, cause);
+                } catch (InterruptedException e) {
+                    pool.shutdownNow();
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
         long grand = 0;
         for (long v : totals.values()) grand += v;
         return grand;
@@ -89,6 +131,12 @@ public class BatchTally {
         new TreeMap<>(totals).forEach((k, v) -> System.out.println("  " + k + ": " + v));
         System.out.println("Pool fares collected: " + poolFares.sum() + " (" + warnings.size() + " pool trips)");
         System.out.println("Total paid to drivers: " + grand);
+    }
+
+    /** A settlement that cannot be trusted. It is never reported as a result. */
+    static final class SettlementException extends RuntimeException {
+        SettlementException(String message) { super(message); }
+        SettlementException(String message, Throwable cause) { super(message, cause); }
     }
 
     static BufferedReader openLog(Path f) throws IOException {
@@ -158,8 +206,14 @@ public class BatchTally {
         for (int i = 0; i < runs; i++) {
             int before = crashedWorkers.get();
             BatchTally job = new BatchTally();
-            long grand = job.tally(threads);
-            boolean crashed = crashedWorkers.get() > before;
+            long grand;
+            boolean failed = false;
+            try {
+                grand = job.tally(threads);
+            } catch (SettlementException ex) {
+                grand = -1; failed = true;   // a worker failed: the run is reported, not hidden
+            }
+            boolean crashed = failed || crashedWorkers.get() > before;
             boolean bad = grand != expGrand || job.poolFares.sum() != expScalar || job.warnings.size() != expWarnings;
             if (crashed) crashedRuns++;
             if (bad) wrong++;

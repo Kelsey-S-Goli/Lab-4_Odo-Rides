@@ -1,0 +1,6 @@
+SETTLEMENT FAILED, do not pay out: settlement aborted: java.nio.file.AccessDeniedException: data\broken.log
+exit=1
+SETTLEMENT FAILED, do not pay out: settlement aborted: data\trips_150_h20.log:61: unknown trip type 'DELIVERY'
+exit=1
+SETTLEMENT FAILED, do not pay out: settlement aborted: data\trips_150_h20.log:61: fare is not a whole number of pesewas: 12x
+exit=1
