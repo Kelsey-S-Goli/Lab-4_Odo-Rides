@@ -1,0 +1,12 @@
+run 0: grand 27336727 (expected 31961066), pool fares 2523581 (expected 2916834), pool settlement notes 536 (expected 662), a worker thread crashed
+run 1: grand 31765117 (expected 31961066), pool fares 2916834 (expected 2916834), pool settlement notes 614 (expected 662)
+run 2: grand 31907239 (expected 31961066), pool fares 2916834 (expected 2916834), pool settlement notes 539 (expected 662)
+run 3: grand 31810641 (expected 31961066), pool fares 2916834 (expected 2916834), pool settlement notes 544 (expected 662)
+run 4: grand 31807523 (expected 31961066), pool fares 2907087 (expected 2916834), pool settlement notes 575 (expected 662)
+run 5: grand 31801871 (expected 31961066), pool fares 2916834 (expected 2916834), pool settlement notes 595 (expected 662)
+run 6: grand 31868222 (expected 31961066), pool fares 2910926 (expected 2916834), pool settlement notes 563 (expected 662)
+run 7: grand 30985610 (expected 31961066), pool fares 2916834 (expected 2916834), pool settlement notes 469 (expected 662)
+run 8: grand 31801145 (expected 31961066), pool fares 2913576 (expected 2916834), pool settlement notes 590 (expected 662)
+run 9: grand 23731997 (expected 31961066), pool fares 2185168 (expected 2916834), pool settlement notes 368 (expected 662), a worker thread crashed
+--- 200 runs on 16 threads: 200 wrong, 39 with a crashed worker, 0 correct
+--- log readers opened: 30000, closed: 30000
