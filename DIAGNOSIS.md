@@ -231,4 +231,201 @@ run recorded in `evidence/after/`. The rule: correct under load **without**
 serialising the work (no global `synchronized` around `processFile`), and
 **byte-for-byte the same report**.
 
-<!-- Fix log, evidence and design notes are appended below as the work proceeds. -->
+<!-- Everything above this line is the diagnosis as committed before any code change. -->
+
+---
+
+## 5. Fix log, each tied to its evidence
+
+Each row is one branch merged into `main` with `--no-ff`, followed by a
+`stress 200 16` whose raw output is in `evidence/after/`. After every fix, `run` was
+diffed against [`evidence/expected_report.txt`](evidence/expected_report.txt), the
+original program's own output with one thread, where no race is possible. It matched
+`EXPECTED.txt` and stayed byte-for-byte identical.
+
+| # | Branch | Defect | Fix (tool) | Stress 200×16 after it | Evidence |
+|--:|---|---|---|---|---|
+| 0 | (none) | (as delivered) | (none) | **200 wrong**, 32–67 crashed, readers 30000/**0** | `before/stress_200x16_repeated.txt` |
+| 1 | `fix/reader-leak` | D4 | try-with-resources; explicit UTF-8 | 200 wrong, 39 crashed, readers 30000/**30000** | `after/01_reader_leak.txt` |
+| 2a | `fix/shared-state-races` | D1 | `ConcurrentHashMap.merge(driver, share, Long::sum)` | 200 wrong, but grand total now right on every run with no crash | `after/02a_totals_concurrent_map.txt` |
+| 2b | 〃 | D5 | `LongAdder` for pool fares | 200 wrong, 19 crashed (only notes still racing) | `after/02b_pool_fares_longadder.txt` |
+| 2c | 〃 | D2 | `ConcurrentHashMap.newKeySet()` for pool notes | **0 wrong, 0 crashed, 200 correct** | `after/02c_pool_notes_concurrent_set.txt` |
+| 3 | `fix/executor-lifecycle` | D3, D6 (runtime) | `submit` + `Future.get()`; no timeout guess; executor in try-with-resources; bad lines and unknown types throw with `file:line`; exit 1 | 200 correct; failure paths exit 1 with a clear message | `after/03_executor_lifecycle.txt`, `after/03_failure_paths.txt` |
+| 4 | `refactor/sealed-trip-types` | D6 (compile time), D7 | sealed `Trip` + records + exhaustive switches; immutable `SettlementReport` | 200 correct | `after/04_sealed_refactor.txt`, `after/05_new_trip_type_compile_check.txt` |
+| 5 | `feature/duplicate-trip-guard` | improvement (§7) | `putIfAbsent` claim per trip id | 200 correct | `after/06_duplicate_guard_*.txt` |
+| 6 | `test/regression-suite` | (proof) | JUnit 5: 57 tests incl. latch-started concurrency tests | 57/57 pass; the concurrency test fails 10/10 with the old `HashMap` put back | `after/07_regression_tests.txt` |
+
+### Before and after, the same commands (`scripts/evidence.sh`)
+
+| Measure | Before | After |
+|---|---|---|
+| `stress 200 16`, 5 repeats | 1000 / 1000 **wrong**, 226 runs with a crashed worker | 1000 / 1000 **correct**, 0 crashed |
+| Thread sweep 1, 2, 4, 8, 16, 32 | correct **only** at 1 thread | correct at **every** thread count |
+| Log readers opened / closed | 30,000 / **0** | 30,000 / **30,000** |
+| Cold `run` ×5 | 22.3M–24.0M paid (expected 31.96M), exit 0 | identical to reference every time |
+| Soak `stress 2000 16` | (not run) | **2000 / 2000 correct**, 300,000 / 300,000 readers closed |
+| Unknown type / bad fare / unreadable file | silently ignored, worker crash, or `println` + skip; exit 0 | `SETTLEMENT FAILED, do not pay out: <file>:<line>: …`, exit 1 |
+| Same log uploaded twice | paid twice (32,180,103), exit 0 | refused, names every duplicate, exit 1 |
+
+**Not fixed by serialising.** `stress 200 N` wall-clock on the fixed code:
+1 thread 13.2 s → 2 threads 7.8 s → 4 threads 5.7 s → 8 threads 4.7 s
+(`after/throughput_by_threads.txt`, 8-CPU machine). A global `synchronized` around
+`processFile` would also have made the numbers right, but it would have flattened this
+curve to the 1-thread time.
+
+---
+
+## 6. Design notes
+
+### 6.1 Concurrency: the right tool for each piece of shared state
+
+| State | Access pattern | Chosen | Rejected and why |
+|---|---|---|---|
+| Earnings per driver | many writers, same few keys, read once at the end | `ConcurrentHashMap.merge(..., Math::addExact)` | `synchronized` / `Collections.synchronizedMap`: correct, but one lock for all 12 drivers serialises every worker. `get` + `put` on a CHM: still a check-then-act race. `merge` is the atomic read-modify-write. |
+| Pool fares | one hot counter, read once | `LongAdder` | `AtomicLong` is correct too, but every writer CASes the same cell and retries under contention. `LongAdder` stripes per thread, and we only need `sum()` at the end. `volatile long` is *not* atomic for `+=`. |
+| Pool notes | add-if-absent, count at end | `ConcurrentHashMap.newKeySet()` | `CopyOnWriteArrayList`: copies the array on every add, and it is still check-then-act for de-duplication. `synchronized` list + scan: O(n²) under a lock. |
+| Trip ids (improvement) | first one wins | `ConcurrentHashMap.putIfAbsent` | `contains` then `add`: two copies read at the same instant would both pass. |
+| Worker outcome | each task: success or failure | `submit` + `Future.get()` | `execute` loses exceptions to the uncaught handler. `awaitTermination(timeout)` alone guesses a time and gives no per-task result. |
+| Executor lifetime | always shut down | `ExecutorService` in try-with-resources (Java 19+) | manual `shutdown()` is skipped on the exception path. |
+
+`Future.get()` on every task gives the happens-before edge that makes every worker's
+writes visible to `Ledger.snapshot()`. Visibility no longer depends on an
+`awaitTermination` result that was ignored.
+
+**Alternative considered: thread confinement + reduce.** Each worker could fill its
+own private `HashMap` and return it, and the main thread would merge them. This is
+also correct and lock-free. I chose the concurrent accumulators because (a) the
+`Ledger` reads as "what is being tallied" with one obvious tool per tally, (b) the
+duplicate guard *needs* a view shared across files (a re-uploaded copy is by definition
+in a different file), and (c) the measured scaling above shows no contention problem
+at this size. If the driver base grows to the point where `merge` contention shows up in
+profiling, switching `Ledger` to per-task partials is a change local to one class.
+
+**Immutability.** `final` on the old fields froze only the references (the starter's
+own comment was the trap). Results now leave the concurrent world as a
+`SettlementReport` record whose compact constructor takes an unmodifiable sorted
+**copy**, so a report cannot be changed by the ledger, the caller, or a later run.
+`Trip` records are immutable, so handing them between threads needs no locks.
+
+**Failing loudly.** For a payout job, a settlement that is *short* is worse than one
+that *fails*: a failure gets looked at, a short payout gets paid. Every failure (bad file,
+bad line, unknown type, duplicate, worker exception, interrupt) aborts the whole
+settlement, prints **no** report, and exits 1. Overflow uses `addExact` /
+`multiplyExact` for the same reason.
+
+**Kept unchanged on purpose.** The per-trip truncating arithmetic
+(`fare * 80 / 100`), the report text, the CLI commands and the stress harness's
+output format. The harness gained one thing: a settlement that now *throws*
+instead of silently losing a worker is counted as a crashed run, so the harness
+cannot be fooled by the new error handling. `generate` keeps its own arithmetic as
+an independent oracle, deliberately not reusing `Tariff`.
+
+### 6.2 Making the delivery launch impossible to get silently wrong
+
+The last new trip type went wrong silently because the type was a **string**
+compared in an `if / else if` chain with no `else`. A new string matched nothing,
+contributed nothing and raised nothing. Two layers now prevent that.
+
+**Compile time: a closed set of kinds.**
+
+```java
+public sealed interface Trip permits Trip.Standard, Trip.Pool { ... }
+record Standard(String driver, String tripId, long fare) implements Trip
+record Pool    (String driver, String tripId, long fare) implements Trip
+```
+
+Every place that treats kinds differently uses an **exhaustive `switch` with no
+`default`**:
+
+| Place | Decides |
+|---|---|
+| `TripParser.parse` (switch over `TripParser.Code`) | which record a log code becomes |
+| `Tariff.driverShare` (switch over `Trip`) | the driver's share |
+| `Ledger.record` (switch over `Trip`) | what the kind adds to the reports |
+
+To add deliveries, a developer adds `record Delivery(...)` to `permits` and `DELIVERY`
+to `TripParser.Code`. **The build then fails at exactly those three places**
+(`evidence/after/05_new_trip_type_compile_check.txt`):
+
+```
+Ledger.java:53:     error: the switch statement does not cover all possible input values
+Tariff.java:20:     error: the switch expression does not cover all possible input values
+TripParser.java:38: error: the switch expression does not cover all possible input values
+```
+
+Nothing compiles, so nothing ships, until each place says what a delivery does.
+The rule for the next engineer, written in `Trip`'s Javadoc: **never add a `default`
+branch to these switches**. A `default` would swallow the next kind and bring back the
+original bug.
+
+**Runtime: unknown data fails loudly.** If the logs start containing `DELIVERY`
+before the code knows about it (deliveries go live before the settlement release),
+`TripParser` throws `unknown trip type 'DELIVERY'` with file and line, and the whole
+settlement fails with exit 1. A week of silently wrong totals becomes one failed run
+on the first morning.
+
+**Why a sealed hierarchy + switches rather than an abstract `driverShare()` method on
+each record?** Polymorphic methods are also compiler-checked, but only for the methods
+the interface declares. The things that vary per kind are more than one behaviour:
+the share, the pool report, and soon a delivery report. They are business policy that
+finance changes independently of the shape of a log line. Keeping the data
+(records) separate from the rules (`Tariff`, `Ledger`) puts each rule in one place,
+and each exhaustive switch is a checklist the compiler enforces. **Why records?** They
+are immutable, have value equality (used by the tests), and validate themselves in
+compact constructors (no blank driver/trip id, no negative fare).
+
+**Why an enum for the codes?** `Code.valueOf` turns "is this a known code?" into one
+call that rejects typos such as `Pool`. The exhaustive switch from `Code` to the record
+makes adding a code without a record a compile error, as well as the reverse.
+
+### 6.3 Structure
+
+| File | Responsibility |
+|---|---|
+| `BatchTally` | CLI (`run` / `stress` / `generate`), `settle()` orchestration |
+| `Trip` | sealed trip kinds (records) |
+| `TripParser` | the one place log codes are mapped to kinds |
+| `Tariff` | settlement rules (shares, note wording) |
+| `TripLogs` | listing / reading files, readers always closed |
+| `Ledger` | thread-safe tallies + duplicate guard for one settlement |
+| `SettlementReport` | immutable result, prints the original format |
+| `SettlementException` | "this settlement must not be paid" |
+
+The classes stay in the default package so the README's original commands
+(`java -cp target/classes BatchTally stress`) still work unchanged.
+
+---
+
+## 7. One improvement beyond the brief: refuse to settle a day with a duplicated trip
+
+**What.** Every trip id is claimed once per settlement with
+`ConcurrentHashMap.putIfAbsent`. If any id appears twice, nothing is paid. The job
+names each duplicate and the two files it came from, and exits 1:
+
+```
+SETTLEMENT FAILED, do not pay out: 60 duplicate trip id(s), refusing to settle:
+T042-01 (in trips_042_h17 (1).log and trips_042_h17.log), T042-02 (...), ...
+```
+
+**Why it matters to Odo.** The logs are "split across many files", which is the shape
+that produces duplicates in real life: a retried upload, a phone that re-sends a
+batch, someone copying a file back into the folder. The original job paid the copied
+file **twice** (32,180,103 instead of 31,961,066, i.e. 219,037 pesewas of overpayment
+from one file) and exited 0. Its pool-note de-duplication even kept the pool-trip
+count at a believable 662, so the totals looked fine to a spot check
+(`evidence/after/06_duplicate_guard_demo.txt`). Overpaying is the mirror image of the
+bug the founder came in with. Clawing money back from drivers is as damaging to trust
+as underpaying them, and finance's hand spot-checks would not have caught it.
+
+**Why refuse rather than skip the copy.** Silently dropping the second copy would
+produce the right total today, but it would hide a data problem: two *different* trips
+sharing an id, which is a bug upstream that someone needs to see. The job's new rule
+is consistent: if it can't be sure, it doesn't pay.
+
+**Cost.** One map entry per trip (~9,000 a day), atomic and lock-free, no change to
+the report for clean data, 200/200 stress runs still correct.
+
+**Also for the next engineer: a regression suite.** `mvn test` runs 57 JUnit 5 tests,
+including a latch-started 16-thread test of the ledger. With the original
+`HashMap` put back, that test fails **10/10** (`expected 60000000 but was 6405400`),
+so the race cannot come back unnoticed.
