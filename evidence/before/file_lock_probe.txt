@@ -1,0 +1,2 @@
+cannot replace/delete file while leaked reader holds it: java.nio.file.FileSystemException: data\probe_17846558834536038877.log: The process cannot access the file because it is being used by another process
+after close: deleted OK

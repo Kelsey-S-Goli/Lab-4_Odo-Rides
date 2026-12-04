@@ -1,0 +1,47 @@
+### run 1 (stderr shown)
+      1 Exception in thread "pool-1-thread-25" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-4" Exception in thread "pool-1-thread-7" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-50" Exception in thread "pool-1-thread-44" Exception in thread "pool-1-thread-52" Exception in thread "pool-1-thread-43" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-54" Exception in thread "pool-1-thread-58" Exception in thread "pool-1-thread-55" Exception in thread "pool-1-thread-64" Exception in thread "pool-1-thread-61" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-66" java.util.ConcurrentModificationException
+      1 Pool fares collected: 2250053 (439 pool trips)
+      1 Total paid to drivers: 23575693
+     59 java.util.ConcurrentModificationException
+### run 2 (stderr shown)
+      1 Exception in thread "pool-1-thread-27" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-3" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-36" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-46" Exception in thread "pool-1-thread-42" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-51" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-58" Exception in thread "pool-1-thread-48" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-63" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-67" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-7" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-72" java.util.ConcurrentModificationException
+      1 Pool fares collected: 2257997 (444 pool trips)
+      1 Total paid to drivers: 23278475
+     55 java.util.ConcurrentModificationException
+### run 3 (stderr shown)
+      1 Exception in thread "pool-1-thread-27" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-38" Exception in thread "pool-1-thread-33" Exception in thread "pool-1-thread-46" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-41" Exception in thread "pool-1-thread-50" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-59" Exception in thread "pool-1-thread-37" Exception in thread "pool-1-thread-58" Exception in thread "pool-1-thread-57" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-71" Exception in thread "pool-1-thread-67" Exception in thread "pool-1-thread-74" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-79" java.util.ConcurrentModificationException
+      1 Pool fares collected: 2100380 (401 pool trips)
+      1 Total paid to drivers: 22280072
+     70 java.util.ConcurrentModificationException
+### run 4 (stderr shown)
+      1 Exception in thread "pool-1-thread-16" Exception in thread "pool-1-thread-5" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-23" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-36" Exception in thread "pool-1-thread-40" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-8" java.util.ConcurrentModificationException
+      1 Pool fares collected: 2330383 (473 pool trips)
+      1 Total paid to drivers: 23980308
+     52 java.util.ConcurrentModificationException
+### run 5 (stderr shown)
+      1 Exception in thread "pool-1-thread-20" Exception in thread "pool-1-thread-30" Exception in thread "pool-1-thread-32" Exception in thread "pool-1-thread-24" java.util.ConcurrentModificationException
+      1 Exception in thread "pool-1-thread-54" Exception in thread "pool-1-thread-45" java.util.ConcurrentModificationException
+      1 Pool fares collected: 2187583 (436 pool trips)
+      1 Total paid to drivers: 24022253
+     53 java.util.ConcurrentModificationException
