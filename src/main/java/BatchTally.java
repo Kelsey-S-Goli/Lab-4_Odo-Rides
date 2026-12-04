@@ -16,8 +16,11 @@ public class BatchTally {
     static final int RECORDS_PER_FILE = 60;
     static final Path DATA = Paths.get("data");
 
-    // Shared tallies. These are final, so they are safe to share... right?
-    final Map<String, Long> totals = new HashMap<>();   // pesewas earned per driver
+    // Shared tallies. 'final' only freezes the reference, not the object behind it, so
+    // each tally needs a thread-safe type of its own.
+    // ConcurrentHashMap.merge is an atomic read-modify-write per key: two workers paying
+    // the same driver can no longer overwrite each other's share.
+    final Map<String, Long> totals = new ConcurrentHashMap<>();   // pesewas earned per driver
     long poolFares = 0;                                   // pool fares collected, for the pool report
     final List<String> warnings = new ArrayList<>();     // one settlement note per pool trip
 
@@ -48,9 +51,9 @@ public class BatchTally {
                 String type = p[2];
                 long value = Long.parseLong(p[3]);
                 if (type.equals("STANDARD")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value * 80 / 100);
+                    totals.merge(key, value * 80 / 100, Long::sum);
                 } else if (type.equals("POOL")) {
-                    totals.put(key, totals.getOrDefault(key, 0L) + value * 70 / 100);
+                    totals.merge(key, value * 70 / 100, Long::sum);
                     poolFares = poolFares + value;
                     addWarning("Pool trip " + id + " for " + key + ": fare " + value + ", driver share 70%");
                 }
