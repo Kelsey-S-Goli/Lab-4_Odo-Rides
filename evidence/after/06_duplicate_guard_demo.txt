@@ -1,0 +1,9 @@
+$ cp data/trips_042_h17.log "data/trips_042_h17 (1).log"   # the same log uploaded twice
+$ java BatchTally run
+SETTLEMENT FAILED, do not pay out: 60 duplicate trip id(s), refusing to settle: T042-01 (in trips_042_h17 (1).log and trips_042_h17.log), T042-02 (in trips_042_h17 (1).log and trips_042_h17.log), T042-03 (in trips_042_h17 (1).log and trips_042_h17.log), T042-04 (in trips_042_h17 (1).log and trips_042_h17.log), T042-05 (in trips_042_h17 (1).log and trips_042_h17.log), T042-06 (in trips_042_h17 (1).log and trips_042_h17.log), T042-07 (in trips_042_h17 (1).log and trips_042_h17.log), T042-08 (in trips_042_h17 (1).log and trips_042_h17.log), T042-09 (in trips_042_h17 (1).log and trips_042_h17.log), T042-10 (in trips_042_h17 (1).log and trips_042_h17.log), ...
+exit=1
+
+$ # For contrast: the ORIGINAL starter logic (single-threaded, so no races) on the same data
+Pool fares collected: 2945444 (662 pool trips)
+Total paid to drivers: 32180103
+exit=0  <- reports success; expected total is 31961066, so the duplicated file is paid twice

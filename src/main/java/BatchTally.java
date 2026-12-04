@@ -72,7 +72,7 @@ public class BatchTally {
             List<Future<Void>> results = new ArrayList<>(files.size());
             for (Path f : files) {
                 results.add(pool.submit(() -> {
-                    TripLogs.read(f, ledger::record);
+                    TripLogs.read(f, trip -> ledger.record(f, trip));
                     return null;
                 }));
             }
