@@ -25,7 +25,9 @@ public class BatchTally {
     // LongAdder: a contended counter that only needs its sum at the end. Each thread adds
     // to its own cell, so there are no lost updates and no CAS retry storm under load.
     final LongAdder poolFares = new LongAdder();                 // pool fares collected, for the pool report
-    final List<String> warnings = new ArrayList<>();     // one settlement note per pool trip
+    // A concurrent set: add() is an atomic "add if absent", O(1), and safe while other
+    // threads add. It replaces an ArrayList that was scanned and appended without a lock.
+    final Set<String> warnings = ConcurrentHashMap.newKeySet();  // one settlement note per pool trip
 
     // Counts every log reader opened and closed. The stress mode reports them.
     static final AtomicInteger READERS_OPENED = new AtomicInteger();
@@ -67,11 +69,7 @@ public class BatchTally {
     }
 
     void addWarning(String msg) {
-        boolean seen = false;
-        for (String w : warnings) {
-            if (w.equals(msg)) { seen = true; break; }
-        }
-        if (!seen) warnings.add(msg);
+        warnings.add(msg); // de-duplicates atomically; no check-then-act window
     }
 
     long tally(int threads) throws Exception {
