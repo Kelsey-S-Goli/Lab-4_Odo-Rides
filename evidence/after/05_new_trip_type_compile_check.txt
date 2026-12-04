@@ -1,6 +1,6 @@
 $ # Simulated delivery launch: add record Delivery to Trip permits and DELIVERY to TripParser.Code, change nothing else
-$ javac -XDshould-stop.ifError=FLOW -d out *.java   (report every error, not just the first class)
-Ledger.java:32: error: the switch statement does not cover all possible input values
+$ javac --release 21 -XDshould-stop.ifError=FLOW -d out *.java   (report every error, not just the first class)
+Ledger.java:53: error: the switch statement does not cover all possible input values
         switch (trip) {
         ^
 Tariff.java:20: error: the switch expression does not cover all possible input values
