@@ -33,9 +33,7 @@ java -cp target/classes BatchTally stress 500 8     # runs, then threads
 java -cp target/classes BatchTally generate
 ```
 
-Or with Maven: `mvn test` runs the regression suite (57 tests), and `mvn package` builds
-`target/odo-rides.jar` (`java -jar target/odo-rides.jar run`; run it from the project
-root so it finds `data/`).
+Run the commands from the project root so the job finds `data/`.
 
 ### When a settlement fails
 
@@ -49,14 +47,12 @@ SETTLEMENT FAILED, do not pay out: <file>:<line>: <reason>
 to stderr and exits with status **1**. Fix the data (or the code, for a new trip type)
 and rerun. A short payout is never reported as a success.
 
-## Reproducing the evidence
+## Evidence
 
-```bash
-scripts/evidence.sh after      # 5x stress 200x16, thread sweep, cold runs vs reference
-```
-
-The output lands in `evidence/<label>/`. `evidence/before/` holds the same runs against
-the unmodified starter. `evidence/after/NN_*.txt` holds the stress run after each fix.
+`evidence/before/` holds the stress runs against the unmodified starter.
+`evidence/after/NN_*.txt` holds the stress run after each fix, plus the final repeated
+runs, thread sweep and soak. `evidence/expected_report.txt` is the reference report
+every fix is compared against.
 
 ## Layout
 
@@ -70,10 +66,8 @@ src/main/java/
   Ledger.java              thread-safe tallies + duplicate-trip guard
   SettlementReport.java    immutable result, printed in the original format
   SettlementException.java "this settlement must not be paid"
-src/test/java/             JUnit 5 regression suite (incl. concurrency tests)
 data/                      sample trip logs and EXPECTED.txt
 evidence/                  before/after stress output, reference report
-scripts/evidence.sh        regenerates the evidence
 DIAGNOSIS.md               defects, root causes, ranking, fixes, design notes
 ```
 
@@ -83,7 +77,7 @@ DIAGNOSIS.md               defects, root causes, ranking, fixes, design notes
 2. Add `DELIVERY` to `TripParser.Code`.
 3. Compile. The build fails at **every** place that must decide how deliveries are
    parsed, paid and reported (`TripParser`, `Tariff`, `Ledger`). Handle each one.
-4. Add the expected numbers to the tests and the generator.
+4. Add the new type to `generate` so `EXPECTED.txt` covers it, then run `stress`.
 
 **Never add a `default` branch** to those switches. It would silently swallow the next
 trip type, which is the bug this design exists to prevent.
@@ -93,5 +87,5 @@ trip type, which is the bug this design exists to prevent.
 `main` only receives `--no-ff` merges from short-lived branches, one concern each:
 `docs/diagnosis` (merged before any code change), `fix/reader-leak`,
 `fix/shared-state-races`, `fix/executor-lifecycle`, `refactor/sealed-trip-types`,
-`feature/duplicate-trip-guard`, `test/regression-suite`,
-`docs/evidence-and-design-notes`.
+`feature/duplicate-trip-guard`, `docs/evidence-and-design-notes`,
+`chore/trim-extras`.
