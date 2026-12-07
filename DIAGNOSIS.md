@@ -253,9 +253,8 @@ original program's own output with one thread, where no race is possible. It mat
 | 3 | `fix/executor-lifecycle` | D3, D6 (runtime) | `submit` + `Future.get()`; no timeout guess; executor in try-with-resources; bad lines and unknown types throw with `file:line`; exit 1 | 200 correct; failure paths exit 1 with a clear message | `after/03_executor_lifecycle.txt`, `after/03_failure_paths.txt` |
 | 4 | `refactor/sealed-trip-types` | D6 (compile time), D7 | sealed `Trip` + records + exhaustive switches; immutable `SettlementReport` | 200 correct | `after/04_sealed_refactor.txt`, `after/05_new_trip_type_compile_check.txt` |
 | 5 | `feature/duplicate-trip-guard` | improvement (§7) | `putIfAbsent` claim per trip id | 200 correct | `after/06_duplicate_guard_*.txt` |
-| 6 | `test/regression-suite` | (proof) | JUnit 5: 57 tests incl. latch-started concurrency tests | 57/57 pass; the concurrency test fails 10/10 with the old `HashMap` put back | `after/07_regression_tests.txt` |
 
-### Before and after, the same commands (`scripts/evidence.sh`)
+### Before and after, the same commands
 
 | Measure | Before | After |
 |---|---|---|
@@ -371,7 +370,7 @@ the share, the pool report, and soon a delivery report. They are business policy
 finance changes independently of the shape of a log line. Keeping the data
 (records) separate from the rules (`Tariff`, `Ledger`) puts each rule in one place,
 and each exhaustive switch is a checklist the compiler enforces. **Why records?** They
-are immutable, have value equality (used by the tests), and validate themselves in
+are immutable, have value equality, and validate themselves in
 compact constructors (no blank driver/trip id, no negative fare).
 
 **Why an enum for the codes?** `Code.valueOf` turns "is this a known code?" into one
@@ -424,8 +423,3 @@ is consistent: if it can't be sure, it doesn't pay.
 
 **Cost.** One map entry per trip (~9,000 a day), atomic and lock-free, no change to
 the report for clean data, 200/200 stress runs still correct.
-
-**Also for the next engineer: a regression suite.** `mvn test` runs 57 JUnit 5 tests,
-including a latch-started 16-thread test of the ledger. With the original
-`HashMap` put back, that test fails **10/10** (`expected 60000000 but was 6405400`),
-so the race cannot come back unnoticed.
