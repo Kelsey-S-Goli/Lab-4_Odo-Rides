@@ -1,0 +1,12 @@
+$ mvn test
+Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.171 s -- in LedgerConcurrencyTest
+Tests run: 33, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.383 s -- in SettlementTest
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in TripRulesTest
+Total: 57 tests, 0 failures, 0 errors -- BUILD SUCCESS
+
+$ # Mutation check: put the original HashMap get-then-put back into Ledger, rerun the concurrency test
+[ERROR] Tests run: 10, Failures: 10, Errors: 0, Skipped: 0 -- in LedgerConcurrencyTest
+org.opentest4j.AssertionFailedError: expected: <60000000> but was: <6405400>
+org.opentest4j.AssertionFailedError: expected: <60000000> but was: <43425600>
+org.opentest4j.AssertionFailedError: expected: <60000000> but was: <28886600>
+(Fix restored afterwards: the test detects the race it guards against, every time.)
