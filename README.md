@@ -35,6 +35,8 @@ java -cp target/classes BatchTally generate
 
 Run the commands from the project root so the job finds `data/`.
 
+`mvn test` runs the JUnit 5 regression suite (57 tests, including concurrency tests).
+
 ### When a settlement fails
 
 `run` never prints a partial result. If any file cannot be read, any line is malformed,
@@ -66,6 +68,7 @@ src/main/java/
   Ledger.java              thread-safe tallies + duplicate-trip guard
   SettlementReport.java    immutable result, printed in the original format
   SettlementException.java "this settlement must not be paid"
+src/test/java/             JUnit 5 regression suite (incl. concurrency tests)
 data/                      sample trip logs and EXPECTED.txt
 evidence/                  before/after stress output, reference report
 DIAGNOSIS.md               defects, root causes, ranking, fixes, design notes
@@ -77,7 +80,8 @@ DIAGNOSIS.md               defects, root causes, ranking, fixes, design notes
 2. Add `DELIVERY` to `TripParser.Code`.
 3. Compile. The build fails at **every** place that must decide how deliveries are
    parsed, paid and reported (`TripParser`, `Tariff`, `Ledger`). Handle each one.
-4. Add the new type to `generate` so `EXPECTED.txt` covers it, then run `stress`.
+4. Add the new type to `generate` so `EXPECTED.txt` covers it, add tests for its
+   rules, then run `mvn test` and `stress`.
 
 **Never add a `default` branch** to those switches. It would silently swallow the next
 trip type, which is the bug this design exists to prevent.
@@ -88,4 +92,4 @@ trip type, which is the bug this design exists to prevent.
 `docs/diagnosis` (merged before any code change), `fix/reader-leak`,
 `fix/shared-state-races`, `fix/executor-lifecycle`, `refactor/sealed-trip-types`,
 `feature/duplicate-trip-guard`, `docs/evidence-and-design-notes`,
-`chore/trim-extras`.
+`chore/trim-extras`, `test/restore-regression-suite`.
